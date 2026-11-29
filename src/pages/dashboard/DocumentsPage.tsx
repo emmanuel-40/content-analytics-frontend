@@ -13,33 +13,45 @@ import { useAccessToken } from '@/hooks/useAccessToken'
 import { useAuth } from '@/hooks/useAuth'
 import {
   downloadAnalysisReport,
+  invalidateNonHistoryDocuments,
+  resetDocumentHistory,
   useDeleteDocument,
-  useDocumentSearch,
+  useDocumentHistory,
   useRetryDocument,
 } from '@/hooks/useDocuments'
 import { useDocumentProgress } from '@/hooks/useDocumentProgress'
-import { queryKeys } from '@/lib/queryClient'
 import { formatBytes, formatDate } from '@/lib/utils'
 import { useQueryClient } from '@tanstack/react-query'
-import type { DocumentStatus } from '@/types/api'
+import type { DocumentHistoryFilter, DocumentStatus } from '@/types/api'
 
 export function DocumentsPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
-  const [page, setPage] = useState(0)
   const { user } = useAuth()
   const token = useAccessToken()
   const queryClient = useQueryClient()
 
-  useDocumentProgress(user?.id, token, () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+  useDocumentProgress(user?.id, token, (message) => {
+    // Intermediate progress is reflected by the history query's own short poll.
+    void invalidateNonHistoryDocuments(queryClient)
+    if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
+      void resetDocumentHistory(queryClient)
+    }
   })
 
-  const filters = useMemo(
-    () => ({ fileName: query || undefined, status: status || undefined, pageNumber: page, pageSize: 12, sortBy: 'createdAt', sortDirection: 'DESC' as const }),
-    [query, status, page],
+  const filters = useMemo<DocumentHistoryFilter>(
+    () => ({ fileName: query || undefined, status: status || undefined }),
+    [query, status],
   )
-  const { data, isLoading, isFetching } = useDocumentSearch(filters)
+  const {
+    data,
+    isLoading,
+    isFetching,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useDocumentHistory(filters)
+  const documents = data?.pages.flatMap((page) => page.content) ?? []
   const deleteDocument = useDeleteDocument()
   const retry = useRetryDocument()
 
@@ -57,14 +69,14 @@ export function DocumentsPage() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600" />
               <Input
                 value={query}
-                onChange={(event) => { setQuery(event.target.value); setPage(0) }}
+                onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search by filename…"
                 className="pl-9"
               />
             </div>
             <Select
               value={status}
-              onChange={(event) => { setStatus(event.target.value); setPage(0) }}
+              onChange={(event) => setStatus(event.target.value)}
               className="sm:w-44"
             >
               <option value="">All statuses</option>
@@ -79,7 +91,7 @@ export function DocumentsPage() {
               <div className="space-y-3 p-5">
                 {[1, 2, 3, 4].map((key) => <Skeleton key={key} className="h-14 w-full" />)}
               </div>
-            ) : !data?.content.length ? (
+            ) : !documents.length ? (
               <div className="p-5">
                 <EmptyState
                   icon={<FileStack className="h-5 w-5" />}
@@ -90,24 +102,24 @@ export function DocumentsPage() {
             ) : (
               <>
                 <div className={`overflow-x-auto ${isFetching ? 'opacity-60' : ''}`}>
-                  <table className="w-full text-left text-sm">
+                  <table className="w-full table-fixed text-left text-sm">
                     <thead className="border-b border-ink-800 text-[11px] uppercase tracking-wider text-zinc-500">
                       <tr>
-                        <th className="px-5 py-3 font-semibold">Document</th>
-                        <th className="px-3 py-3 font-semibold">Status</th>
-                        <th className="hidden px-3 py-3 font-semibold md:table-cell">Words</th>
-                        <th className="hidden px-3 py-3 font-semibold lg:table-cell">Created</th>
-                        <th className="px-5 py-3 text-right font-semibold">Actions</th>
+                        <th className="w-[42%] px-5 py-3 font-semibold">Document</th>
+                        <th className="w-[14%] px-3 py-3 font-semibold">Status</th>
+                        <th className="hidden w-[10%] px-3 py-3 font-semibold md:table-cell">Words</th>
+                        <th className="hidden w-[14%] px-3 py-3 font-semibold lg:table-cell">Created</th>
+                        <th className="w-[20%] px-5 py-3 text-right font-semibold">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink-800">
-                      {data.content.map((document) => (
+                      {documents.map((document) => (
                         <tr key={document.id} className="transition hover:bg-ink-900/60">
-                          <td className="px-5 py-3.5">
-                            <Link to={`/app/documents/${document.id}`} className="font-medium text-zinc-200 hover:text-signal-300">
+                          <td className="max-w-0 px-5 py-3.5">
+                            <Link to={`/app/documents/${document.id}`} className="block truncate font-medium text-zinc-200 hover:text-signal-300">
                               {document.fileName}
                             </Link>
-                            <p className="mt-0.5 text-xs text-zinc-600">
+                            <p className="mt-0.5 truncate text-xs text-zinc-600">
                               {document.fileSize ? formatBytes(document.fileSize) : 'N/A'}
                               {document.sentiment && <> · <SentimentBadge sentiment={document.sentiment} /></>}
                             </p>
@@ -127,7 +139,7 @@ export function DocumentsPage() {
                           <td className="hidden px-3 py-3.5 text-zinc-400 md:table-cell">{document.wordCount ?? 'N/A'}</td>
                           <td className="hidden px-3 py-3.5 text-xs text-zinc-500 lg:table-cell">{formatDate(document.createdAt)}</td>
                           <td className="px-5 py-3.5">
-                            <div className="flex justify-end gap-1">
+                            <div className="flex justify-end gap-1 whitespace-nowrap">
                               {document.status === 'FAILED' && (
                                 <Button
                                   variant="ghost"
@@ -161,6 +173,7 @@ export function DocumentsPage() {
                                 variant="ghost"
                                 size="icon"
                                 aria-label="Delete document"
+                                title="Delete document"
                                 onClick={() => {
                                   if (!window.confirm(`Delete ${document.fileName}?`)) return
                                   deleteDocument.mutate(document.id, {
@@ -178,13 +191,16 @@ export function DocumentsPage() {
                     </tbody>
                   </table>
                 </div>
-                {data.totalPages > 1 && (
-                  <div className="flex items-center justify-between border-t border-ink-800 px-5 py-3 text-xs text-zinc-500">
-                    <span>Page {data.pageNumber + 1} of {data.totalPages}</span>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="sm" disabled={!data.hasPrevious} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                      <Button variant="outline" size="sm" disabled={!data.hasNext} onClick={() => setPage((p) => p + 1)}>Next</Button>
-                    </div>
+                {hasNextPage && (
+                  <div className="flex justify-center border-t border-ink-800 px-5 py-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isFetchingNextPage}
+                      onClick={() => void fetchNextPage()}
+                    >
+                      {isFetchingNextPage ? 'Loading more…' : 'Load more'}
+                    </Button>
                   </div>
                 )}
               </>

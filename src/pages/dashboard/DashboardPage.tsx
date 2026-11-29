@@ -10,7 +10,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, Skeleton } from '@/components/ui/Feedback'
 import { useAccessToken } from '@/hooks/useAccessToken'
 import { useAuth } from '@/hooks/useAuth'
-import { useDocumentList, useDocumentStats } from '@/hooks/useDocuments'
+import {
+  invalidateNonHistoryDocuments,
+  resetDocumentHistory,
+  useDocumentList,
+  useDocumentStats,
+} from '@/hooks/useDocuments'
 import { useDocumentProgress } from '@/hooks/useDocumentProgress'
 import { queryKeys } from '@/lib/queryClient'
 import { formatDate, formatNumber } from '@/lib/utils'
@@ -26,7 +31,10 @@ export function DashboardPage() {
     } else if (message.messageType === 'PROCESSING_FAILED') {
       toast.error(`Processing failed for ${message.fileName ?? 'a document'}`)
     }
-    void queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+    void invalidateNonHistoryDocuments(queryClient)
+    if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
+      void resetDocumentHistory(queryClient)
+    }
     void queryClient.invalidateQueries({ queryKey: queryKeys.subscription })
   })
 

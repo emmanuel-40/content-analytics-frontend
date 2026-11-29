@@ -1,8 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, apiUrl, getAccessToken, newIdempotencyKey, qs } from '@/lib/api'
 import { queryKeys } from '@/lib/queryClient'
 import type {
   ApiResponse,
+  CursorPage,
+  DocumentHistoryFilter,
   DocumentListItem,
   DocumentResponse,
   DocumentSearchFilter,
@@ -20,6 +22,10 @@ function pollWhileInFlight(content: DocumentListItem[] | undefined): number | fa
     : false
 }
 
+function pollWhileInFlightPages(pages: CursorPage<DocumentListItem>[] | undefined): number | false {
+  return pollWhileInFlight(pages?.flatMap((page) => page.content))
+}
+
 export function useDocumentList(page = 0, size = 12, enabled = true) {
   return useQuery({
     queryKey: [...queryKeys.documents, 'list', page, size],
@@ -35,6 +41,40 @@ export function useDocumentSearch(filter: DocumentSearchFilter, enabled = true) 
     queryFn: () => apiClient.post<Paged<DocumentListItem>>('/api/documents/search', filter),
     enabled,
     refetchInterval: (query) => pollWhileInFlight(query.state.data?.content),
+  })
+}
+
+const historyKey = [...queryKeys.documents, 'history'] as const
+
+/**
+ * Infinite queries keep their page cursors, so a plain invalidate can mix an old cursor with a
+ * refetched first page after an upload. Reset instead; mutations that change the set are rare.
+ */
+export function resetDocumentHistory(queryClient: ReturnType<typeof useQueryClient>) {
+  return queryClient.resetQueries({ queryKey: historyKey })
+}
+
+export function invalidateNonHistoryDocuments(queryClient: ReturnType<typeof useQueryClient>) {
+  return queryClient.invalidateQueries({
+    queryKey: queryKeys.documents,
+    predicate: (query) => !query.queryKey.includes('history'),
+  })
+}
+
+/** Cursor-paginated history. Changing a filter produces a new query key, so the cursor resets. */
+export function useDocumentHistory(filter: DocumentHistoryFilter, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.documents, 'history', filter],
+    queryFn: ({ pageParam }) =>
+      apiClient.post<CursorPage<DocumentListItem>>('/api/documents/history', {
+        ...filter,
+        cursor: pageParam ?? undefined,
+        limit: 12,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? null,
+    enabled,
+    refetchInterval: (query) => pollWhileInFlightPages(query.state.data?.pages),
   })
 }
 
@@ -79,7 +119,8 @@ export function useUploadDocument() {
       })
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+      void invalidateNonHistoryDocuments(queryClient)
+      void resetDocumentHistory(queryClient)
       void queryClient.invalidateQueries({ queryKey: queryKeys.subscription })
     },
   })
@@ -90,7 +131,8 @@ export function useDeleteDocument() {
   return useMutation({
     mutationFn: (id: string) => apiClient.delete(`/api/documents/${id}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+      void invalidateNonHistoryDocuments(queryClient)
+      void resetDocumentHistory(queryClient)
     },
   })
 }
@@ -100,7 +142,8 @@ export function useRetryDocument() {
   return useMutation({
     mutationFn: (id: string) => apiClient.post<ApiResponse>(`/api/documents/${id}/retry`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+      void invalidateNonHistoryDocuments(queryClient)
+      void resetDocumentHistory(queryClient)
     },
   })
 }

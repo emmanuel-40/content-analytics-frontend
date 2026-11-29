@@ -71,6 +71,13 @@ export interface Paged<T> {
   hasPrevious: boolean
 }
 
+export interface CursorPage<T> {
+  content: T[]
+  nextCursor?: string | null
+  hasMore: boolean
+  pageSize: number
+}
+
 export type DocumentStatus = 'UPLOADED' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
 
 export interface DocumentResponse {
@@ -142,6 +149,15 @@ export interface DocumentSearchFilter {
   pageSize?: number
   sortBy?: string
   sortDirection?: 'ASC' | 'DESC'
+}
+
+export interface DocumentHistoryFilter {
+  fileName?: string
+  status?: string
+  sentiment?: string
+  topic?: string
+  startDate?: string
+  endDate?: string
 }
 
 export interface UserProfile {
