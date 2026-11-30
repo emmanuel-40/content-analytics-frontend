@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Badge, PageLoader } from '@/components/ui/Feedback'
+import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import {
@@ -25,7 +26,8 @@ const PACK_COPY: Record<number, string> = {
 }
 
 export function BillingPage() {
-  const { data: subscription, isLoading } = useSubscription()
+  const { credits } = useAuth()
+  const { data: subscription } = useSubscription()
   const { data: status } = usePaymentStatus()
   const { data: transactions } = useCreditTransactions()
   const { data: payments } = usePaymentHistory()
@@ -52,20 +54,21 @@ export function BillingPage() {
     })
   }, [reference, verify, setParams])
 
-  if (isLoading || verify.isPending) return <PageLoader label="Loading billing details…" />
+  // The session already knows the balance; never replace the whole page with a loader.
+  if (verify.isPending) return <PageLoader label="Confirming payment…" />
 
   const packs = status?.packs
     ? Object.entries(status.packs).map(([credits, cents]) => ({ credits: Number(credits), cents }))
     : []
 
   return (
-    <>
+    <div style={{ filter: 'brightness(0.95)' }}>
       <PageHeader title="Credits & billing" description="Top up your balance and review every transaction." />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="surface-hover p-5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500"><Sparkles className="h-4 w-4 text-signal-400" /> Available</div>
-          <p className="mt-3 font-display text-4xl font-bold text-signal-300">{subscription?.availableCredits ?? 'N/A'}</p>
+          <p className="mt-3 font-display text-4xl font-bold text-signal-400">{subscription?.availableCredits ?? credits ?? 'N/A'}</p>
           <p className="mt-1 text-xs text-zinc-500">Credits ready to use</p>
         </Card>
         <Card className="p-5">
@@ -99,11 +102,12 @@ export function BillingPage() {
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             {packs.map(({ credits, cents }) => (
               <Card key={credits} className="surface-hover flex flex-col p-5">
-                <p className="text-sm font-semibold text-zinc-100">{credits} credits</p>
+                <p className="text-sm font-semibold text-zinc-300">{credits} credits</p>
                 <p className="mt-1 text-xs text-zinc-500">{PACK_COPY[credits] ?? 'Analysis credits'}</p>
-                <p className="mt-5 font-display text-3xl font-bold text-zinc-50">{usd(cents)}</p>
+                <p className="mt-5 font-display text-3xl font-bold text-zinc-300">{usd(cents)}</p>
                 <Button
-                  className="mt-5 w-full"
+                  variant="outline"
+                  className="mt-5 w-full !border-signal-500/40 !text-signal-400"
                   loading={initialize.isPending}
                   onClick={() =>
                     initialize.mutate(credits, {
@@ -185,6 +189,6 @@ export function BillingPage() {
           <p className="mt-3 text-xs text-zinc-600">Tier changes are managed by an administrator.</p>
         </Card>
       )}
-    </>
+    </div>
   )
 }

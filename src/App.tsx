@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageLoader } from '@/components/ui/Feedback'
@@ -28,10 +29,74 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
+function RouteCrossfade({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const lastRef = useRef({ pathname: location.pathname, element: children })
+  const [previous, setPrevious] = useState<{ pathname: string; element: ReactNode } | null>(null)
+  const exitRef = useRef<HTMLDivElement>(null)
+  const enterRef = useRef<HTMLDivElement>(null)
+
+  // Swap during render so the outgoing page is present in the very first painted frame.
+  if (lastRef.current.pathname !== location.pathname) {
+    setPrevious({ pathname: lastRef.current.pathname, element: lastRef.current.element })
+    lastRef.current = { pathname: location.pathname, element: children }
+  } else {
+    lastRef.current.element = children
+  }
+
+  // Drive opacity from JS so screencasts capture each frame, not just the final composited state.
+  useEffect(() => {
+    if (!previous) return
+    const exit = exitRef.current
+    const enter = enterRef.current
+    if (!exit || !enter) return
+    const started = performance.now()
+    let frame = 0
+    const tick = (now: number) => {
+      const progress = Math.min((now - started) / 180, 1)
+      exit.style.opacity = String(1 - progress)
+      enter.style.opacity = String(progress)
+      if (progress < 1) {
+        frame = requestAnimationFrame(tick)
+      } else {
+        setPrevious(null)
+      }
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [previous])
+
+  return (
+    <div className="route-crossfade">
+      {previous && (
+        <div
+          ref={exitRef}
+          key={`exit-${previous.pathname}`}
+          className="route-layer route-exit"
+          style={{ opacity: 1 }}
+          aria-hidden
+        >
+          {previous.element}
+        </div>
+      )}
+      <div
+        ref={enterRef}
+        key={`enter-${location.pathname}`}
+        className="route-layer route-enter"
+        style={{ opacity: previous ? 0 : 1 }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 function AppLayout() {
   return (
     <AppShell>
-      <Outlet />
+      <RouteCrossfade>
+        <Outlet />
+      </RouteCrossfade>
     </AppShell>
   )
 }

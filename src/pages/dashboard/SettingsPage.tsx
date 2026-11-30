@@ -35,7 +35,15 @@ export function SettingsPage() {
     handleSubmit,
     reset,
     formState: { isSubmitting },
-  } = useForm<UpdateProfileRequest>({ defaultValues: {} })
+  } = useForm<UpdateProfileRequest>({
+    // Seed from the session so fields never appear empty before the profile fetch resolves.
+    defaultValues: {
+      firstName: user?.firstName ?? '',
+      lastName: user?.lastName ?? '',
+      emailNotifications: true,
+      publicProfile: false,
+    },
+  })
 
   useEffect(() => {
     if (!profile) return
