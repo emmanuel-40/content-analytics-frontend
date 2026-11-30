@@ -59,7 +59,6 @@ export function DocumentsPage() {
   const {
     data,
     isLoading,
-    isFetching,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
@@ -114,7 +113,7 @@ export function DocumentsPage() {
               </div>
             ) : (
               <>
-                <div className={`overflow-x-auto ${isFetching ? 'opacity-60' : ''}`}>
+                <div className="overflow-x-auto">
                   <table className="w-full table-fixed text-left text-sm">
                     <thead className="border-b border-ink-800 text-[11px] uppercase tracking-wider text-zinc-500">
                       <tr>
