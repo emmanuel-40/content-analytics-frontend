@@ -25,7 +25,9 @@ export function DocumentDetailPage() {
   const { data: status } = useDocumentStatus(id, document?.status === 'PROCESSING' || document?.status === 'UPLOADED')
   const retry = useRetryDocument()
 
-  if (isLoading) return <PageLoader label="Loading document…" />
+  // Cached history rows are seeded into this query on click, so only show the
+  // loader when there is genuinely nothing to render yet.
+  if (!document && isLoading) return <PageLoader label="Loading document…" />
   if (!document) {
     return (
       <EmptyState

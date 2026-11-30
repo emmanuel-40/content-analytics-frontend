@@ -53,8 +53,11 @@ function notifySessionExpired() {
 
 // ── CSRF ──────────────────────────────────────────────────────────────────
 let csrfToken: string | null = null
+let csrfPromise: Promise<string> | undefined
+
 export function setCsrfToken(token: string | null) {
   csrfToken = token
+  if (!token) csrfPromise = undefined
 }
 
 function cookieValue(name: string): string | null {
@@ -64,21 +67,31 @@ function cookieValue(name: string): string | null {
 
 async function getCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken
-  try {
-    const res = await fetch(apiUrl('/api/auth/csrf'), { credentials: 'include' })
-    if (res.ok) {
-      const data = (await res.json()) as { token?: string; headerName?: string }
-      if (data.token) {
-        csrfToken = data.token
-        return data.token
+  if (csrfPromise) return csrfPromise
+
+  const attempt = (async () => {
+    try {
+      const res = await fetch(apiUrl('/api/auth/csrf'), { credentials: 'include' })
+      if (res.ok) {
+        const data = (await res.json()) as { token?: string; headerName?: string }
+        if (data.token) {
+          csrfToken = data.token
+          return data.token
+        }
       }
+    } catch {
+      // fall through to cookie
     }
-  } catch {
-    // fall through to cookie
+    csrfToken = cookieValue('XSRF-TOKEN') ?? ''
+    return csrfToken
+  })()
+
+  csrfPromise = attempt
+  try {
+    return await attempt
+  } finally {
+    csrfPromise = undefined
   }
-  const fromCookie = cookieValue('XSRF-TOKEN')
-  csrfToken = fromCookie ?? ''
-  return csrfToken ?? ''
 }
 
 // ── Single-flight refresh ─────────────────────────────────────────────────
@@ -187,6 +200,11 @@ async function request<T>(path: string, options: RequestOptions & { method: stri
     if ((error as Error)?.name === 'AbortError') throw error
     throw new ApiError(0, { status: 0, message: 'Network error. Please try again.' })
   }
+
+  // The backend rotates the XSRF cookie on state-changing responses. The masked
+  // token we just sent is therefore single-use; drop it so the next mutation
+  // fetches a fresh one instead of eating a 401 and a rotation round trip.
+  if (csrf) csrfToken = null
 
   if (res.status === 401 && auth && retryOn401) {
     const refreshed = await refreshSession()

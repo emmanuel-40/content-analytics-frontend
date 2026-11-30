@@ -21,9 +21,21 @@ import {
   useRetryDocument,
 } from '@/hooks/useDocuments'
 import { useDocumentProgress } from '@/hooks/useDocumentProgress'
+import { queryKeys } from '@/lib/queryClient'
 import { formatBytes, formatDate } from '@/lib/utils'
 import { useQueryClient } from '@tanstack/react-query'
-import type { DocumentHistoryFilter, DocumentStatus } from '@/types/api'
+import type { DocumentHistoryFilter, DocumentListItem, DocumentResponse, DocumentStatus } from '@/types/api'
+
+function seedDocumentDetail(
+  item: DocumentListItem,
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  const sentiment =
+    item.sentiment === 'POSITIVE' || item.sentiment === 'NEUTRAL' || item.sentiment === 'NEGATIVE'
+      ? item.sentiment
+      : undefined
+  queryClient.setQueryData<DocumentResponse>(queryKeys.document(item.id), { ...item, sentiment })
+}
 
 export function DocumentsPage() {
   const [query, setQuery] = useState('')
@@ -117,7 +129,11 @@ export function DocumentsPage() {
                       {documents.map((document) => (
                         <tr key={document.id} className="transition hover:bg-ink-900/60">
                           <td className="max-w-0 px-5 py-3.5">
-                            <Link to={`/app/documents/${document.id}`} className="block truncate font-medium text-zinc-200 hover:text-signal-300">
+                            <Link
+                              to={`/app/documents/${document.id}`}
+                              onClick={() => seedDocumentDetail(document, queryClient)}
+                              className="block truncate font-medium text-zinc-200 hover:text-signal-300"
+                            >
                               {document.fileName}
                             </Link>
                             <p className="mt-0.5 truncate text-xs text-zinc-600">
