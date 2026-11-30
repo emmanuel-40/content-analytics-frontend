@@ -62,7 +62,7 @@ export function SettingsPage() {
   const avatar = resolveAvatarUrl(profile?.avatarUrl)
 
   return (
-    <>
+    <div style={{ filter: 'brightness(0.88)' }}>
       <PageHeader title="Settings" description="Manage your profile, avatar and security." />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -182,7 +182,7 @@ export function SettingsPage() {
           </Card>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
