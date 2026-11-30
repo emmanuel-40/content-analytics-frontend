@@ -11,7 +11,13 @@ export function StatusBadge({ status }: { status: DocumentStatus }) {
 export function ProgressBar({ value, className }: { value: number; className?: string }) {
   const clamped = Math.max(0, Math.min(100, value))
   return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-ink-700', className)}>
+    <div
+      className={cn('h-1.5 w-full overflow-hidden rounded-full bg-ink-700', className)}
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={clamped}
+    >
       <div
         className="h-full rounded-full bg-signal-400 transition-all duration-500"
         style={{ width: `${clamped}%` }}

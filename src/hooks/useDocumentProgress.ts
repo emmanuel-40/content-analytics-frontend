@@ -1,7 +1,7 @@
 import { Client, type IMessage } from '@stomp/stompjs'
 import { useEffect, useRef } from 'react'
 import SockJS from 'sockjs-client'
-import { apiUrl } from '@/lib/api'
+import { apiUrl, getAccessToken } from '@/lib/api'
 import type { WebSocketProgressMessage } from '@/types/api'
 
 const DOCUMENTS_ENDPOINT = '/ws/documents'
@@ -22,12 +22,22 @@ export function useDocumentProgress(
     handler.current = onMessage
   }, [onMessage])
 
+  // Refreshed tokens must not tear down a healthy socket: an authenticated STOMP
+  // session stays valid until expiry, and reconnecting can drop in-flight frames.
+  const tokenRef = useRef(token ?? getAccessToken())
   useEffect(() => {
-    if (!userId || !token) return
+    tokenRef.current = token ?? getAccessToken()
+  }, [token])
+
+  useEffect(() => {
+    if (!userId) return
 
     const client = new Client({
       webSocketFactory: () => new SockJS(apiUrl(DOCUMENTS_ENDPOINT)) as unknown as WebSocket,
-      connectHeaders: { Authorization: `Bearer ${token}` },
+      connectHeaders: { Authorization: `Bearer ${tokenRef.current ?? ''}` },
+      beforeConnect: () => {
+        client.connectHeaders.Authorization = `Bearer ${tokenRef.current ?? ''}`
+      },
       reconnectDelay: 5_000,
       heartbeatIncoming: 10_000,
       heartbeatOutgoing: 10_000,
@@ -46,5 +56,5 @@ export function useDocumentProgress(
     return () => {
       void client.deactivate()
     }
-  }, [userId, token])
+  }, [userId])
 }

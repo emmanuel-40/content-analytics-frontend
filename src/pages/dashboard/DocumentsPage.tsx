@@ -12,6 +12,7 @@ import { Input, Select } from '@/components/ui/Field'
 import { useAccessToken } from '@/hooks/useAccessToken'
 import { useAuth } from '@/hooks/useAuth'
 import {
+  applyDocumentProgress,
   downloadAnalysisReport,
   invalidateNonHistoryDocuments,
   resetDocumentHistory,
@@ -32,7 +33,7 @@ export function DocumentsPage() {
   const queryClient = useQueryClient()
 
   useDocumentProgress(user?.id, token, (message) => {
-    // Intermediate progress is reflected by the history query's own short poll.
+    applyDocumentProgress(queryClient, message)
     void invalidateNonHistoryDocuments(queryClient)
     if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
       void resetDocumentHistory(queryClient)

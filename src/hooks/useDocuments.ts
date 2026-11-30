@@ -9,8 +9,10 @@ import type {
   DocumentResponse,
   DocumentSearchFilter,
   DocumentStats,
+  DocumentStatus,
   DocumentStatusDto,
   Paged,
+  WebSocketProgressMessage,
 } from '@/types/api'
 
 /** WebSocket is primary, but polling guarantees the list eventually converges if a frame is missed. */
@@ -24,6 +26,92 @@ function pollWhileInFlight(content: DocumentListItem[] | undefined): number | fa
 
 function pollWhileInFlightPages(pages: CursorPage<DocumentListItem>[] | undefined): number | false {
   return pollWhileInFlight(pages?.flatMap((page) => page.content))
+}
+
+const PROGRESS_STATUSES = new Set<DocumentStatus>(['UPLOADED', 'PROCESSING', 'COMPLETED', 'FAILED'])
+
+/** Apply a socket frame directly to one cached document, without waiting for a REST fetch. */
+function patchCachedDocument<T extends object>(item: T, message: WebSocketProgressMessage): T {
+  const cachedId = 'id' in item
+    ? (item as { id?: unknown }).id
+    : (item as { documentId?: unknown }).documentId
+  if (typeof cachedId === 'string' && cachedId !== message.documentId) return item
+
+  const patch: Record<string, unknown> = {}
+  if (message.status && PROGRESS_STATUSES.has(message.status)) patch.status = message.status
+  if (typeof message.progress === 'number') patch.processingProgress = message.progress
+  if (message.summary !== undefined) patch.summary = message.summary
+  if (message.keyTopics !== undefined) patch.keyTopics = message.keyTopics
+  if (message.sentiment !== undefined) patch.sentiment = message.sentiment
+  if (message.confidenceScore !== undefined) patch.confidenceScore = message.confidenceScore
+  if (message.wordCount !== undefined) patch.wordCount = message.wordCount
+  if (message.errorMessage !== undefined) patch.processingError = message.errorMessage
+  if (message.messageType === 'PROCESSING_COMPLETED' && message.timestamp) {
+    patch.processingCompletedAt = message.timestamp
+    patch.isCompleted = true
+    patch.isFailed = false
+  }
+  if (message.messageType === 'PROCESSING_FAILED') {
+    patch.isCompleted = false
+    patch.isFailed = true
+  }
+  if (Object.keys(patch).length === 0) return item
+  return { ...item, ...patch } as T
+}
+
+/**
+ * Handles both infinite history data ({ pages: [{ content }] }), paged list/search data
+ * ({ content }), and single document/status caches.
+ */
+function patchCachedDocuments<T>(data: T, message: WebSocketProgressMessage): T {
+  if (!data || typeof data !== 'object') return data
+
+  const pages = (data as { pages?: unknown }).pages
+  if (Array.isArray(pages)) {
+    return {
+      ...data,
+      pages: pages.map((page) => {
+        if (!page || typeof page !== 'object') return page
+        const content = (page as { content?: unknown }).content
+        if (!Array.isArray(content)) return page
+        return {
+          ...page,
+          content: content.map((item) =>
+            item && typeof item === 'object' ? patchCachedDocument(item as object, message) : item,
+          ),
+        }
+      }),
+    } as T
+  }
+
+  const content = (data as { content?: unknown }).content
+  if (Array.isArray(content)) {
+    return {
+      ...data,
+      content: content.map((item) =>
+        item && typeof item === 'object' ? patchCachedDocument(item as object, message) : item,
+      ),
+    } as T
+  }
+
+  if ('id' in data || 'documentId' in data) {
+    return patchCachedDocument(data as object, message) as T
+  }
+  return data
+}
+
+/**
+ * WebSocket frames are the primary progress channel. Mutate the caches immediately so the
+ * status pill and progress bar move at frame time; REST polling remains only a fallback.
+ */
+export function applyDocumentProgress(
+  queryClient: ReturnType<typeof useQueryClient>,
+  message: WebSocketProgressMessage,
+) {
+  if (!message.documentId) return
+  queryClient.setQueriesData({ queryKey: queryKeys.documents }, (old: unknown) =>
+    patchCachedDocuments(old, message),
+  )
 }
 
 export function useDocumentList(page = 0, size = 12, enabled = true) {

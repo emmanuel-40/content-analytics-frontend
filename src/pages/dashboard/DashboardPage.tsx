@@ -11,6 +11,7 @@ import { EmptyState, Skeleton } from '@/components/ui/Feedback'
 import { useAccessToken } from '@/hooks/useAccessToken'
 import { useAuth } from '@/hooks/useAuth'
 import {
+  applyDocumentProgress,
   invalidateNonHistoryDocuments,
   resetDocumentHistory,
   useDocumentList,
@@ -31,6 +32,7 @@ export function DashboardPage() {
     } else if (message.messageType === 'PROCESSING_FAILED') {
       toast.error(`Processing failed for ${message.fileName ?? 'a document'}`)
     }
+    applyDocumentProgress(queryClient, message)
     void invalidateNonHistoryDocuments(queryClient)
     if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
       void resetDocumentHistory(queryClient)
