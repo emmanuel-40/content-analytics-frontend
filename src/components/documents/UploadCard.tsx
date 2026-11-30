@@ -2,6 +2,7 @@ import { FileUp, UploadCloud } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
+import { useAuth } from '@/hooks/useAuth'
 import { useUploadDocument } from '@/hooks/useDocuments'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -11,9 +12,15 @@ export function UploadCard({ compact = false }: { compact?: boolean }) {
   const [dragging, setDragging] = useState(false)
   const [description, setDescription] = useState('')
   const upload = useUploadDocument()
+  const { credits } = useAuth()
+  const noCredits = credits === 0
 
   const pick = (file: File | undefined) => {
     if (!file) return
+    if (noCredits) {
+      toast.error('No credits left. Buy credits in Billing to analyse more documents.')
+      return
+    }
     upload.mutate(
       { file, description: description || undefined },
       {
@@ -48,6 +55,7 @@ export function UploadCard({ compact = false }: { compact?: boolean }) {
         type="file"
         accept=".pdf,.txt,.docx,.pptx"
         className="hidden"
+        disabled={noCredits}
         onChange={(event) => pick(event.target.files?.[0])}
       />
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-signal-400/10 text-signal-400">
@@ -57,12 +65,13 @@ export function UploadCard({ compact = false }: { compact?: boolean }) {
         {compact ? 'Drop a document to analyse' : 'Upload a document'}
       </h3>
       <p className="mt-1 text-sm text-zinc-500">
-        PDF, TXT, DOCX or PPTX · up to 50 MB · costs 1 credit
+        PDF, TXT, DOCX or PPTX · up to 10 MB · costs 1 credit
       </p>
       <Button
         type="button"
         className="mt-5"
         loading={upload.isPending}
+        disabled={noCredits}
         onClick={() => input.current?.click()}
       >
         <FileUp className="h-4 w-4" /> Choose file
@@ -75,6 +84,11 @@ export function UploadCard({ compact = false }: { compact?: boolean }) {
           placeholder="Optional description…"
           className="field mx-auto mt-5 max-w-md text-center"
         />
+      )}
+      {noCredits && (
+        <p className="mt-3 text-xs text-amber-300">
+          No credits left. Buy credits in Billing to analyse more documents.
+        </p>
       )}
       {upload.isPending && <p className="mt-3 text-xs text-zinc-500">Uploading…</p>}
     </div>

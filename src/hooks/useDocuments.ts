@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query'
 import { apiClient, apiUrl, getAccessToken, newIdempotencyKey, qs } from '@/lib/api'
 import { queryKeys } from '@/lib/queryClient'
 import type {
@@ -17,11 +23,7 @@ import type {
 
 /** WebSocket is primary, but polling guarantees the list eventually converges if a frame is missed. */
 function pollWhileInFlight(content: DocumentListItem[] | undefined): number | false {
-  return content?.some(
-    (item) => item.status === 'UPLOADED' || item.status === 'PROCESSING',
-  )
-    ? 4000
-    : false
+  return content?.some(isInFlightDocument) ? 4000 : false
 }
 
 function pollWhileInFlightPages(pages: CursorPage<DocumentListItem>[] | undefined): number | false {
@@ -29,6 +31,38 @@ function pollWhileInFlightPages(pages: CursorPage<DocumentListItem>[] | undefine
 }
 
 const PROGRESS_STATUSES = new Set<DocumentStatus>(['UPLOADED', 'PROCESSING', 'COMPLETED', 'FAILED'])
+
+/**
+ * A terminal socket frame is authoritative: it is sent only after the status is committed.
+ * Remember it so a REST poll that was already in flight cannot put the row back to
+ * "analysing" after the job has finished.
+ */
+const terminalStatuses = new Map<string, DocumentStatus>()
+
+function reconcileTerminalStatus<T extends object>(item: T): T {
+  if (!item || typeof item !== 'object') return item
+  const id = 'id' in item
+    ? (item as { id?: unknown }).id
+    : 'documentId' in item
+      ? (item as { documentId?: unknown }).documentId
+      : undefined
+  if (typeof id !== 'string') return item
+  const terminal = terminalStatuses.get(id)
+  if (!terminal) return item
+  if ('status' in item && (item as { status?: unknown }).status === terminal) return item
+  return {
+    ...item,
+    status: terminal,
+    processingProgress: terminal === 'COMPLETED' ? 100 : 0,
+    isCompleted: terminal === 'COMPLETED',
+    isFailed: terminal === 'FAILED',
+  } as T
+}
+
+function isInFlightDocument(item: DocumentListItem): boolean {
+  if (item.status !== 'UPLOADED' && item.status !== 'PROCESSING') return false
+  return !terminalStatuses.has(item.id)
+}
 
 /** Apply a socket frame directly to one cached document, without waiting for a REST fetch. */
 function patchCachedDocument<T extends object>(item: T, message: WebSocketProgressMessage): T {
@@ -109,15 +143,39 @@ export function applyDocumentProgress(
   message: WebSocketProgressMessage,
 ) {
   if (!message.documentId) return
+
+  if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
+    terminalStatuses.set(
+      message.documentId,
+      message.messageType === 'PROCESSING_COMPLETED' ? 'COMPLETED' : 'FAILED',
+    )
+  } else if (
+    terminalStatuses.has(message.documentId)
+    && message.status === 'PROCESSING'
+    && (message.progress ?? 100) <= 30
+  ) {
+    // A retry starts a new attempt at 10/30%, so the old terminal state is stale.
+    terminalStatuses.delete(message.documentId)
+  }
+
   queryClient.setQueriesData({ queryKey: queryKeys.documents }, (old: unknown) =>
     patchCachedDocuments(old, message),
   )
 }
 
+export function clearDocumentTerminalState(id: string) {
+  terminalStatuses.delete(id)
+}
+
 export function useDocumentList(page = 0, size = 12, enabled = true) {
   return useQuery({
     queryKey: [...queryKeys.documents, 'list', page, size],
-    queryFn: () => apiClient.get<Paged<DocumentListItem>>(`/api/documents${qs({ page, size })}`),
+    queryFn: async () => {
+      const pageData = await apiClient.get<Paged<DocumentListItem>>(
+        `/api/documents${qs({ page, size })}`,
+      )
+      return { ...pageData, content: pageData.content.map(reconcileTerminalStatus) }
+    },
     enabled,
     refetchInterval: (query) => pollWhileInFlight(query.state.data?.content),
   })
@@ -135,16 +193,55 @@ export function useDocumentSearch(filter: DocumentSearchFilter, enabled = true) 
 const historyKey = [...queryKeys.documents, 'history'] as const
 
 /**
- * Infinite queries keep their page cursors, so a plain invalidate can mix an old cursor with a
- * refetched first page after an upload. Reset instead; mutations that change the set are rare.
+ * Refresh history without dropping the cached page data. `resetQueries` briefly shows the
+ * skeleton and reads like a page reload on upload; invalidation keeps the table mounted while
+ * the first page is reconciled with the server.
  */
-export function resetDocumentHistory(queryClient: ReturnType<typeof useQueryClient>) {
-  return queryClient.resetQueries({ queryKey: historyKey })
-}
-
-/** Status-only changes keep the same cursor set, so refresh in place instead of showing a skeleton. */
 export function refreshDocumentHistory(queryClient: ReturnType<typeof useQueryClient>) {
   return queryClient.invalidateQueries({ queryKey: historyKey })
+}
+
+/** Insert the uploaded row into the open table immediately, with no refetch or skeleton. */
+function addUploadedDocumentToHistory(
+  queryClient: ReturnType<typeof useQueryClient>,
+  document: DocumentResponse,
+) {
+  const item: DocumentListItem = {
+    id: document.id,
+    fileName: document.fileName,
+    fileSize: document.fileSize,
+    status: document.status,
+    processingProgress: document.processingProgress,
+    sentiment: document.sentiment,
+    wordCount: document.wordCount,
+    summary: document.summary,
+    processingError: document.processingError,
+    createdAt: document.createdAt,
+    processingCompletedAt: document.processingCompletedAt,
+  }
+
+  queryClient.getQueryCache().findAll({ queryKey: historyKey }).forEach((query) => {
+    const filter = query.queryKey.at(-1) as DocumentHistoryFilter | undefined
+    if (filter?.status && filter.status !== 'UPLOADED' && filter.status !== 'PROCESSING') return
+    if (
+      filter?.fileName
+      && !document.fileName.toLowerCase().includes(filter.fileName.toLowerCase())
+    ) return
+
+    queryClient.setQueryData<InfiniteData<CursorPage<DocumentListItem>, string | null>>(
+      query.queryKey,
+      (old) => {
+        if (!old?.pages?.length) return old
+        const [first, ...rest] = old.pages
+        if (!first || !Array.isArray(first.content)) return old
+        if (first.content.some((entry) => entry.id === item.id)) return old
+        return {
+          ...old,
+          pages: [{ ...first, content: [item, ...first.content] }, ...rest],
+        }
+      },
+    )
+  })
 }
 
 export function invalidateNonHistoryDocuments(queryClient: ReturnType<typeof useQueryClient>) {
@@ -158,12 +255,14 @@ export function invalidateNonHistoryDocuments(queryClient: ReturnType<typeof use
 export function useDocumentHistory(filter: DocumentHistoryFilter, enabled = true) {
   return useInfiniteQuery({
     queryKey: [...queryKeys.documents, 'history', filter],
-    queryFn: ({ pageParam }) =>
-      apiClient.post<CursorPage<DocumentListItem>>('/api/documents/history', {
+    queryFn: async ({ pageParam }) => {
+      const pageData = await apiClient.post<CursorPage<DocumentListItem>>('/api/documents/history', {
         ...filter,
         cursor: pageParam ?? undefined,
         limit: 12,
-      }),
+      })
+      return { ...pageData, content: pageData.content.map(reconcileTerminalStatus) }
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? null,
     enabled,
@@ -191,7 +290,10 @@ export function useDocument(id: string | undefined, enabled = true) {
 export function useDocumentStatus(id: string | undefined, enabled = true) {
   return useQuery({
     queryKey: [...queryKeys.document(id ?? 'none'), 'status'],
-    queryFn: () => apiClient.get<DocumentStatusDto>(`/api/documents/${id}/status`),
+    queryFn: async () => {
+      const statusData = await apiClient.get<DocumentStatusDto>(`/api/documents/${id}/status`)
+      return reconcileTerminalStatus(statusData)
+    },
     enabled: enabled && Boolean(id),
     refetchInterval: (query) => {
       const status = query.state.data?.status
@@ -211,9 +313,11 @@ export function useUploadDocument() {
         idempotencyKey: newIdempotencyKey(),
       })
     },
-    onSuccess: () => {
+    onSuccess: (document) => {
+      addUploadedDocumentToHistory(queryClient, document)
+      // No history refetch here: the new row is inserted directly and progress frames
+      // patch it in place. A terminal frame still refreshes history once.
       void invalidateNonHistoryDocuments(queryClient)
-      void resetDocumentHistory(queryClient)
       void queryClient.invalidateQueries({ queryKey: queryKeys.subscription })
     },
   })
@@ -223,9 +327,10 @@ export function useDeleteDocument() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiClient.delete(`/api/documents/${id}`),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      clearDocumentTerminalState(id)
       void invalidateNonHistoryDocuments(queryClient)
-      void resetDocumentHistory(queryClient)
+      void refreshDocumentHistory(queryClient)
     },
   })
 }
@@ -234,9 +339,10 @@ export function useRetryDocument() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiClient.post<ApiResponse>(`/api/documents/${id}/retry`),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      clearDocumentTerminalState(id)
       void invalidateNonHistoryDocuments(queryClient)
-      void resetDocumentHistory(queryClient)
+      void refreshDocumentHistory(queryClient)
     },
   })
 }

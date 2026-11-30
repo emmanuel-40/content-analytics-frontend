@@ -179,9 +179,9 @@ export function DocumentsPage() {
                                 title={document.status === 'COMPLETED' ? 'Download analysis report' : 'Report available after analysis completes'}
                                 disabled={document.status !== 'COMPLETED'}
                                 onClick={() =>
-                                  downloadAnalysisReport(document.id, document.fileName).catch(() =>
-                                    toast.error('Report download failed'),
-                                  )
+                                  downloadAnalysisReport(document.id, document.fileName)
+                                    .then(() => toast.success('Report downloaded'))
+                                    .catch(() => toast.error('Report download failed'))
                                 }
                               >
                                 <Download className="h-4 w-4" />
