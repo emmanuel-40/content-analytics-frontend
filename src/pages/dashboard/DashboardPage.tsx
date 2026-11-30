@@ -13,7 +13,7 @@ import { useAuth } from '@/hooks/useAuth'
 import {
   applyDocumentProgress,
   invalidateNonHistoryDocuments,
-  resetDocumentHistory,
+  refreshDocumentHistory,
   useDocumentList,
   useDocumentStats,
 } from '@/hooks/useDocuments'
@@ -35,7 +35,7 @@ export function DashboardPage() {
     applyDocumentProgress(queryClient, message)
     void invalidateNonHistoryDocuments(queryClient)
     if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
-      void resetDocumentHistory(queryClient)
+      void refreshDocumentHistory(queryClient)
     }
     void queryClient.invalidateQueries({ queryKey: queryKeys.subscription })
   })

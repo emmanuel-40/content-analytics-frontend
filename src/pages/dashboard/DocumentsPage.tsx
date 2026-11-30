@@ -15,7 +15,7 @@ import {
   applyDocumentProgress,
   downloadAnalysisReport,
   invalidateNonHistoryDocuments,
-  resetDocumentHistory,
+  refreshDocumentHistory,
   useDeleteDocument,
   useDocumentHistory,
   useRetryDocument,
@@ -36,7 +36,7 @@ export function DocumentsPage() {
     applyDocumentProgress(queryClient, message)
     void invalidateNonHistoryDocuments(queryClient)
     if (message.messageType === 'PROCESSING_COMPLETED' || message.messageType === 'PROCESSING_FAILED') {
-      void resetDocumentHistory(queryClient)
+      void refreshDocumentHistory(queryClient)
     }
   })
 

@@ -142,6 +142,11 @@ export function resetDocumentHistory(queryClient: ReturnType<typeof useQueryClie
   return queryClient.resetQueries({ queryKey: historyKey })
 }
 
+/** Status-only changes keep the same cursor set, so refresh in place instead of showing a skeleton. */
+export function refreshDocumentHistory(queryClient: ReturnType<typeof useQueryClient>) {
+  return queryClient.invalidateQueries({ queryKey: historyKey })
+}
+
 export function invalidateNonHistoryDocuments(queryClient: ReturnType<typeof useQueryClient>) {
   return queryClient.invalidateQueries({
     queryKey: queryKeys.documents,
