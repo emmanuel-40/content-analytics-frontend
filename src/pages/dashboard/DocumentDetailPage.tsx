@@ -145,7 +145,7 @@ export function DocumentDetailPage() {
                 ['Pages', document.pageCount ?? 'N/A'],
                 ['Words', document.wordCount ?? 'N/A'],
                 ['Characters', document.characterCount ?? 'N/A'],
-                ['Confidence', document.confidenceScore != null ? `${Math.round(document.confidenceScore)}%` : 'N/A'],
+                ['Confidence', document.confidenceScore != null ? `${Math.round(document.confidenceScore * 100)}%` : 'N/A'],
                 ['MIME type', document.mimeType ?? 'N/A'],
                 ['Completed', document.processingCompletedAt ? formatDate(document.processingCompletedAt) : 'N/A'],
               ].map(([label, value]) => (
