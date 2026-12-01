@@ -283,9 +283,9 @@ export function useDocument(id: string | undefined, enabled = true) {
     queryKey: queryKeys.document(id ?? 'none'),
     queryFn: () => apiClient.get<DocumentResponse>(`/api/documents/${id}`),
     enabled: enabled && Boolean(id),
-    // The list row is seeded to avoid a loader flash, but it has no summary yet.
-    // Revalidate on mount so the cached row is shown immediately and then filled in.
+    // Seeded list rows render instantly; keep them visible while the full record refetches.
     staleTime: 0,
+    placeholderData: (previous) => previous,
   })
 }
 

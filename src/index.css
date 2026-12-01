@@ -39,7 +39,7 @@
 @layer base {
   * { border-color: var(--color-ink-700); }
 
-  html { scroll-behavior: smooth; overflow-x: clip; }
+  html { scroll-behavior: smooth; overflow-x: clip; scrollbar-gutter: stable; }
 
   body {
     overflow-x: clip;

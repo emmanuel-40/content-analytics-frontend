@@ -22,6 +22,7 @@ import {
 } from '@/hooks/useDocuments'
 import { useDocumentProgress } from '@/hooks/useDocumentProgress'
 import { queryKeys } from '@/lib/queryClient'
+import { apiClient } from '@/lib/api'
 import { formatBytes, formatDate } from '@/lib/utils'
 import { useQueryClient } from '@tanstack/react-query'
 import type { DocumentHistoryFilter, DocumentListItem, DocumentResponse, DocumentStatus } from '@/types/api'
@@ -34,7 +35,26 @@ function seedDocumentDetail(
     item.sentiment === 'POSITIVE' || item.sentiment === 'NEUTRAL' || item.sentiment === 'NEGATIVE'
       ? item.sentiment
       : undefined
-  queryClient.setQueryData<DocumentResponse>(queryKeys.document(item.id), { ...item, sentiment })
+  queryClient.setQueryData<DocumentResponse>(queryKeys.document(item.id), (old) => {
+    const next: DocumentResponse = { ...old, ...item, sentiment }
+    if (old?.summary && !item.summary) next.summary = old.summary
+    if (old?.keyTopics) next.keyTopics = old.keyTopics
+    if (old?.confidenceScore != null) next.confidenceScore = old.confidenceScore
+    if (old?.processingCompletedAt && !item.processingCompletedAt) next.processingCompletedAt = old.processingCompletedAt
+    return next
+  })
+}
+
+function prefetchDocumentDetail(
+  item: DocumentListItem,
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  seedDocumentDetail(item, queryClient)
+  void queryClient.prefetchQuery({
+    queryKey: queryKeys.document(item.id),
+    queryFn: () => apiClient.get<DocumentResponse>(`/api/documents/${item.id}`),
+    staleTime: 0,
+  })
 }
 
 export function DocumentsPage() {
@@ -131,6 +151,8 @@ export function DocumentsPage() {
                             <Link
                               to={`/app/documents/${document.id}`}
                               onClick={() => seedDocumentDetail(document, queryClient)}
+                              onPointerEnter={() => prefetchDocumentDetail(document, queryClient)}
+                              onFocus={() => prefetchDocumentDetail(document, queryClient)}
                               className="block truncate font-medium text-zinc-200 hover:text-signal-300"
                             >
                               {document.fileName}
