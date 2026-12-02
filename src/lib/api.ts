@@ -1,7 +1,14 @@
 import type { ApiErrorBody } from '@/types/api'
 
-const configuredOrigin =
+const rawOrigin =
   import.meta.env.VITE_API_URL ?? import.meta.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'
+
+// "/" (or an empty value) means same origin: the backend serves this SPA, so
+// relative /api and /ws URLs hit the host the page was loaded from.
+const configuredOrigin =
+  rawOrigin === '/' || rawOrigin === ''
+    ? (typeof window !== 'undefined' ? window.location.origin : '')
+    : rawOrigin
 
 export const API_ORIGIN = configuredOrigin.replace(/\/$/, '')
 export const apiUrl = (path: string) => `${API_ORIGIN}${path}`

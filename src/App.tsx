@@ -12,6 +12,7 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage'
+import { PaymentCallbackPage } from '@/pages/payment/PaymentCallbackPage'
 import { BillingPage } from '@/pages/dashboard/BillingPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { DocumentDetailPage } from '@/pages/dashboard/DocumentDetailPage'
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route path="/payment/callback" element={<PaymentCallbackPage />} />
 
             <Route element={<ProtectedRoute />}>
               <Route path="/app" element={<AppLayout />}>
