@@ -31,11 +31,15 @@ export function initials(name: string): string {
     .join('')
 }
 
-export function usd(cents: number): string {
-  return new Intl.NumberFormat('en-US', {
+/** Format a price given in the currency's minor unit (kobo/cents). */
+export function money(minorUnits: number, currency = 'NGN'): string {
+  const code = (currency || 'NGN').toUpperCase()
+  // Naira (and a few other currencies) are normally shown without decimals.
+  const wholeUnits = code === 'NGN' || code === 'KES' || code === 'JPY'
+  return new Intl.NumberFormat(code === 'NGN' ? 'en-NG' : 'en-US', {
     style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(cents / 100)
+    currency: code,
+    minimumFractionDigits: wholeUnits ? 0 : 2,
+    maximumFractionDigits: wholeUnits ? 0 : 2,
+  }).format(minorUnits / 100)
 }

@@ -17,7 +17,7 @@ import {
   useVerifyPayment,
 } from '@/hooks/useBilling'
 import { ApiError } from '@/lib/api'
-import { formatDate, usd } from '@/lib/utils'
+import { formatDate, money } from '@/lib/utils'
 
 const PACK_COPY: Record<number, string> = {
   10: 'A quick trial for a few files.',
@@ -57,8 +57,9 @@ export function BillingPage() {
   // The session already knows the balance; never replace the whole page with a loader.
   if (verify.isPending) return <PageLoader label="Confirming payment…" />
 
+  const currency = status?.currency ?? 'NGN'
   const packs = status?.packs
-    ? Object.entries(status.packs).map(([credits, cents]) => ({ credits: Number(credits), cents }))
+    ? Object.entries(status.packs).map(([credits, price]) => ({ credits: Number(credits), price }))
     : []
 
   return (
@@ -96,15 +97,15 @@ export function BillingPage() {
             <p className="mt-4 rounded-xl border border-signal-500/25 bg-signal-400/5 px-4 py-3 text-sm text-zinc-300">
               <span className="font-semibold text-signal-300">Sandbox mode.</span> Use Paystack’s test card{' '}
               <span className="font-mono text-zinc-100">4084 0840 8408 4081</span> (any future expiry and CVC).{' '}
-              No real money is charged.
+              No real money is charged. Checkout is in {currency}.
             </p>
           )}
           <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {packs.map(({ credits, cents }) => (
+            {packs.map(({ credits, price }) => (
               <Card key={credits} className="surface-hover flex flex-col p-5">
                 <p className="text-sm font-semibold text-zinc-300">{credits} credits</p>
                 <p className="mt-1 text-xs text-zinc-500">{PACK_COPY[credits] ?? 'Analysis credits'}</p>
-                <p className="mt-5 font-display text-3xl font-bold text-zinc-300">{usd(cents)}</p>
+                <p className="mt-5 font-display text-3xl font-bold text-zinc-300">{money(price, currency)}</p>
                 <Button
                   variant="outline"
                   className="mt-5 w-full !border-signal-500/40 !text-signal-400"
@@ -162,7 +163,7 @@ export function BillingPage() {
                 {payments.map((payment) => (
                   <li key={payment.id} className="flex items-center justify-between gap-3 px-5 py-3">
                     <div>
-                      <p className="text-sm text-zinc-200">{payment.credits} credits · {usd(payment.amountCents)}</p>
+                      <p className="text-sm text-zinc-200">{payment.credits} credits · {money(payment.amountCents, currency)}</p>
                       <p className="font-mono text-[11px] text-zinc-600">{payment.reference}</p>
                     </div>
                     <Badge tone={payment.status === 'SUCCESS' ? 'success' : payment.status === 'FAILED' ? 'danger' : 'warning'}>

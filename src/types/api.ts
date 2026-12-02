@@ -226,9 +226,9 @@ export interface PaymentStatus {
   configured: boolean
   /** True when the backend holds Paystack sk_test_ credentials. */
   testMode: boolean
-  /** Fixed credit pack -> price in USD cents, e.g. { "10": 200 }. */
+  /** Fixed credit pack -> price in the currency's minor unit, e.g. { "10": 200000 }. */
   packs: Record<string, number>
-  /** ISO currency code, always "USD" for the Paystack integration. */
+  /** ISO currency code currently charged, e.g. "NGN" or "USD". */
   currency: string
 }
 

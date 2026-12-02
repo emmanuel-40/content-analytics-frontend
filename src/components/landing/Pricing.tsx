@@ -2,20 +2,19 @@ import { Check, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { cn } from '@/lib/utils'
+import { usePaymentStatus } from '@/hooks/useBilling'
+import { cn, money } from '@/lib/utils'
 
 const packs = [
   {
     name: 'Starter',
     credits: 10,
-    price: '$2.00',
     description: 'For a first look at document intelligence.',
     features: ['10 analysis credits', 'Unlimited uploads', 'Live job progress', 'Full analysis history'],
   },
   {
     name: 'Pro',
     credits: 50,
-    price: '$8.00',
     featured: true,
     description: 'For regular research and writing work.',
     features: ['50 analysis credits', 'Priority AI analysis', 'Credit usage ledger', 'Profile & avatar uploads'],
@@ -23,13 +22,27 @@ const packs = [
   {
     name: 'Scale',
     credits: 120,
-    price: '$16.00',
     description: 'For teams who live in documents.',
     features: ['120 analysis credits', 'Best value per credit', 'Full audit trail', 'All platform features'],
   },
 ]
 
+/** Shown until the public payment-status call returns (and if it fails). */
+const FALLBACK_PRICES: Record<string, number> = {
+  '10': 200000,
+  '50': 800000,
+  '120': 1600000,
+}
+
 export function Pricing() {
+  const { data: status } = usePaymentStatus()
+  const currency = status?.currency ?? 'NGN'
+  const prices = status?.packs ?? FALLBACK_PRICES
+  const priceFor = (credits: number) => {
+    const value = prices[String(credits)]
+    return typeof value === 'number' ? money(value, currency) : '—'
+  }
+
   return (
     <section id="pricing" className="container-page scroll-mt-20 py-20 sm:py-28">
       <div className="text-center">
@@ -57,7 +70,7 @@ export function Pricing() {
             <h3 className="text-lg font-semibold text-zinc-100">{pack.name}</h3>
             <p className="mt-1 text-sm text-zinc-500">{pack.description}</p>
             <div className="mt-6 flex items-baseline gap-2">
-              <span className="font-display text-4xl font-bold text-zinc-50">{pack.price}</span>
+              <span className="font-display text-4xl font-bold text-zinc-50">{priceFor(pack.credits)}</span>
               <span className="text-sm text-zinc-500">one-off</span>
             </div>
             <p className="mt-1 text-sm font-semibold text-signal-400">{pack.credits} analysis credits</p>
