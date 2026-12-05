@@ -8,6 +8,10 @@ export interface ApiResponse<T = unknown> {
 export interface ApiErrorBody {
   timestamp?: string
   status: number
+  /** Stable machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
+  code?: string
+  /** Present on EMAIL_NOT_VERIFIED so the client can offer a resend. */
+  email?: string
   error?: string
   message: string
   path?: string

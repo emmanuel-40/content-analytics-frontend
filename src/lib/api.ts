@@ -3,8 +3,9 @@ import type { ApiErrorBody } from '@/types/api'
 const rawOrigin =
   import.meta.env.VITE_API_URL ?? import.meta.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'
 
-// "/" (or an empty value) means same origin: the backend serves this SPA, so
-// relative /api and /ws URLs hit the host the page was loaded from.
+// "/" (or an empty value) means same origin, for a reverse proxy or a
+// single-service deploy that serves this SPA. Split hosting (Vercel SPA ->
+// Render API) sets VITE_API_URL to the backend's absolute https URL.
 const configuredOrigin =
   rawOrigin === '/' || rawOrigin === ''
     ? (typeof window !== 'undefined' ? window.location.origin : '')

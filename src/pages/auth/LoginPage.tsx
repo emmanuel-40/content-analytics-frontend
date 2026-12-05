@@ -18,6 +18,8 @@ export function LoginPage() {
   const navigate = useNavigate()
   const { login } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
+  const [unverifiedEmail, setUnverifiedEmail] = useState('')
+  const [resending, setResending] = useState(false)
   const {
     register,
     handleSubmit,
@@ -35,13 +37,39 @@ export function LoginPage() {
   const googleEnabled = providers?.google ?? true
 
   const onSubmit = async (values: LoginForm) => {
+    setUnverifiedEmail('')
     try {
       await login(values)
       toast.success('Welcome back')
       navigate('/app')
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : 'Unable to sign in'
-      setError('root', { message })
+      if (error instanceof ApiError) {
+        // The backend only returns this after the password was correct, so it is
+        // safe (and useful) to offer a resend without asking for the address again.
+        if (error.body?.code === 'EMAIL_NOT_VERIFIED') {
+          setUnverifiedEmail(error.body.email ?? '')
+        }
+        setError('root', { message: error.message })
+      } else {
+        setError('root', { message: 'Unable to sign in' })
+      }
+    }
+  }
+
+  const resendVerification = async () => {
+    if (!unverifiedEmail) return
+    setResending(true)
+    try {
+      await apiClient.post(
+        '/api/auth/resend-verification-email',
+        { email: unverifiedEmail },
+        { auth: false },
+      )
+      toast.success('Verification email sent. Check your inbox (and spam).')
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not resend the verification email')
+    } finally {
+      setResending(false)
     }
   }
 
@@ -57,8 +85,13 @@ export function LoginPage() {
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5" noValidate>
-        <Field label="Username" error={errors.username?.message}>
-          <Input {...register('username')} autoComplete="username" placeholder="your-username" invalid={!!errors.username} />
+        <Field label="Username or email" error={errors.username?.message}>
+          <Input
+            {...register('username')}
+            autoComplete="username"
+            placeholder="your-username or you@example.com"
+            invalid={!!errors.username}
+          />
         </Field>
 
         <Field label="Password" error={errors.password?.message}>
@@ -86,6 +119,25 @@ export function LoginPage() {
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
             {errors.root.message}
           </p>
+        )}
+
+        {unverifiedEmail && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
+            <p>
+              We can send a fresh verification link to{' '}
+              <span className="font-medium text-amber-100">{unverifiedEmail}</span>.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2.5 w-full"
+              loading={resending}
+              onClick={resendVerification}
+            >
+              Resend verification email
+            </Button>
+          </div>
         )}
 
         <div className="flex justify-end">
