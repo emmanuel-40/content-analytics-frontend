@@ -124,11 +124,11 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-bold text-zinc-50 sm:text-3xl">{title}</h1>
-        {description && <p className="mt-1.5 text-sm text-zinc-500">{description}</p>}
+      <div className="min-w-0">
+        <h1 className="break-words [overflow-wrap:anywhere] text-2xl font-bold text-zinc-50 sm:text-3xl">{title}</h1>
+        {description && <p className="mt-1.5 break-words text-sm text-zinc-500">{description}</p>}
       </div>
-      {action}
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   )
 }

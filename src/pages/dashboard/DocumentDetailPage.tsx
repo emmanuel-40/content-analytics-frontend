@@ -47,9 +47,9 @@ export function DocumentDetailPage() {
     <>
       <PageHeader
         title={document.fileName}
-        description={`Uploaded ${formatDate(document.createdAt)}${document.fileSize ? ` · ${formatBytes(document.fileSize)}` : ''}`}
+        description={`Uploaded ${formatDate(document.createdAt)}${document.fileSize ? ` ? ${formatBytes(document.fileSize)}` : ''}`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {document.status === 'FAILED' && (
               <Button
                 variant="outline"
@@ -79,11 +79,11 @@ export function DocumentDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Card className="min-w-0 overflow-hidden">
+            <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle>Analysis</CardTitle>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={document.status} />
                 {document.sentiment && <SentimentBadge sentiment={document.sentiment} />}
               </div>
@@ -91,15 +91,15 @@ export function DocumentDetailPage() {
             <CardContent className="space-y-5">
               {(document.status === 'PROCESSING' || document.status === 'UPLOADED') && (
                 <div>
-                  <div className="mb-1.5 flex justify-between text-xs text-zinc-500">
-                    <span>{status?.processingError ?? 'Analysing document…'}</span>
-                    <span>{Math.round(progress)}%</span>
+                  <div className="mb-1.5 flex justify-between gap-3 text-xs text-zinc-500">
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{status?.processingError ?? 'Analysing document...'}</span>
+                    <span className="shrink-0">{Math.round(progress)}%</span>
                   </div>
                   <ProgressBar value={progress} />
                 </div>
               )}
               {document.status === 'FAILED' && (
-                <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+                <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm break-words [overflow-wrap:anywhere] text-red-300">
                   {document.processingError ?? 'Processing failed.'}
                 </p>
               )}
@@ -108,7 +108,7 @@ export function DocumentDetailPage() {
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                     {isExtractiveSummary ? 'Basic summary' : 'Summary'}
                   </h4>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-zinc-300">{document.summary}</p>
+                  <p className="mt-2 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-zinc-300">{document.summary}</p>
                 </div>
               ) : (
                 <p className="text-sm text-zinc-500">
@@ -122,7 +122,7 @@ export function DocumentDetailPage() {
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Key topics</h4>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {topics.map((topic, index) => (
-                      <span key={`${topic}-${index}`} className="chip border-signal-500/25 bg-signal-400/5 text-signal-300">{topic}</span>
+                      <span key={`${topic}-${index}`} className="chip max-w-full break-words [overflow-wrap:anywhere] border-signal-500/25 bg-signal-400/5 text-signal-300">{topic}</span>
                     ))}
                   </div>
                 </div>
@@ -136,7 +136,7 @@ export function DocumentDetailPage() {
           </Card>
         </div>
 
-        <Card className="h-fit">
+        <Card className="h-fit min-w-0 overflow-hidden">
           <CardHeader><CardTitle>Details</CardTitle></CardHeader>
           <CardContent>
             <dl className="space-y-3 text-sm">
@@ -150,13 +150,13 @@ export function DocumentDetailPage() {
                 ['Completed', document.processingCompletedAt ? formatDate(document.processingCompletedAt) : 'N/A'],
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4">
-                  <dt className="text-zinc-500">{label}</dt>
-                  <dd className="truncate text-right font-medium text-zinc-200">{value}</dd>
+                  <dt className="shrink-0 text-zinc-500">{label}</dt>
+                  <dd className="min-w-0 break-words [overflow-wrap:anywhere] text-right font-medium text-zinc-200">{String(value)}</dd>
                 </div>
               ))}
             </dl>
             {document.description && (
-              <p className="mt-5 border-t border-ink-800 pt-4 text-sm leading-relaxed text-zinc-400">{document.description}</p>
+              <p className="mt-5 border-t border-ink-800 pt-4 text-sm leading-relaxed break-words [overflow-wrap:anywhere] text-zinc-400">{document.description}</p>
             )}
           </CardContent>
         </Card>

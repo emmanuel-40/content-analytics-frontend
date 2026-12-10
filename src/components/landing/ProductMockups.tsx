@@ -30,7 +30,7 @@ function MockupFrame({ children, label }: { children: React.ReactNode; label: st
             </div>
           ))}
         </aside>
-        <div className="min-h-[230px] bg-ink-900 p-3 md:min-h-[280px] md:p-5">{children}</div>
+        <div className="min-w-0 min-h-[220px] bg-ink-900 p-3 md:min-h-[280px] md:p-5">{children}</div>
       </div>
     </div>
   )
