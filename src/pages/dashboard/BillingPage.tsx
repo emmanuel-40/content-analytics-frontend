@@ -1,5 +1,5 @@
 import { Check, CreditCard, Sparkles } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/AppShell'
@@ -25,6 +25,8 @@ const PACK_COPY: Record<number, string> = {
   120: 'Best value for heavy analysis.',
 }
 
+const PAGE_SIZE = 8
+
 export function BillingPage() {
   const { credits } = useAuth()
   const { data: subscription } = useSubscription()
@@ -37,6 +39,8 @@ export function BillingPage() {
   const [params, setParams] = useSearchParams()
   const reference = params.get('reference')
   const verified = useRef(false)
+  const [visibleTx, setVisibleTx] = useState(PAGE_SIZE)
+  const [visiblePayments, setVisiblePayments] = useState(PAGE_SIZE)
 
   useEffect(() => {
     if (!reference || verified.current) return
@@ -133,9 +137,9 @@ export function BillingPage() {
             {!transactions?.length ? (
               <p className="p-5 text-sm text-zinc-500">No credit activity yet.</p>
             ) : (
-              <ul className="divide-y divide-ink-800">
-                {transactions.slice(0, 12).map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <>
+                <ul className="divide-y divide-ink-800">
+                  {transactions.slice(0, visibleTx).map((item) => (                  <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-3">
                     <div>
                       <p className="text-sm text-zinc-200">{item.description ?? item.type}</p>
                       <p className="text-xs text-zinc-600">{formatDate(item.createdAt)}</p>
@@ -148,7 +152,15 @@ export function BillingPage() {
                     </div>
                   </li>
                 ))}
-              </ul>
+                </ul>
+                {transactions.length > visibleTx && (
+                  <div className="border-t border-ink-800 px-5 py-3">
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => setVisibleTx((n) => n + PAGE_SIZE)}>
+                      Load more
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -159,9 +171,9 @@ export function BillingPage() {
             {!payments?.length ? (
               <p className="p-5 text-sm text-zinc-500">No payments yet.</p>
             ) : (
-              <ul className="divide-y divide-ink-800">
-                {payments.map((payment) => (
-                  <li key={payment.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <>
+                <ul className="divide-y divide-ink-800">
+                  {payments.slice(0, visiblePayments).map((payment) => (                  <li key={payment.id} className="flex items-center justify-between gap-3 px-5 py-3">
                     <div>
                       <p className="text-sm text-zinc-200">{payment.credits} credits · {money(payment.amountCents, currency)}</p>
                       <p className="font-mono text-[11px] text-zinc-600">{payment.reference}</p>
@@ -171,7 +183,15 @@ export function BillingPage() {
                     </Badge>
                   </li>
                 ))}
-              </ul>
+                </ul>
+                {payments.length > visiblePayments && (
+                  <div className="border-t border-ink-800 px-5 py-3">
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => setVisiblePayments((n) => n + PAGE_SIZE)}>
+                      Load more
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
