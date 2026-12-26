@@ -29,6 +29,8 @@ export function SettingsPage() {
   const deleteAvatar = useDeleteAvatar()
   const changePassword = useChangePassword()
   const fileInput = useRef<HTMLInputElement>(null)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [signingOutAll, setSigningOutAll] = useState(false)
 
   const {
     register,
@@ -169,12 +171,7 @@ export function SettingsPage() {
               <Button
                 variant="danger"
                 className="mt-5 w-full"
-                onClick={async () => {
-                  if (!window.confirm('Sign out everywhere? All your devices will be disconnected.')) return
-                  await apiClient.post('/api/auth/invalidate-tokens')
-                  await logout()
-                  navigate('/login')
-                }}
+                onClick={() => setConfirmSignOut(true)}
               >
                 <LogOut className="h-4 w-4" /> Sign out everywhere
               </Button>
@@ -182,6 +179,29 @@ export function SettingsPage() {
           </Card>
         </div>
       </div>
+
+      {confirmSignOut && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" role="dialog" aria-modal="true" aria-label="Sign out everywhere" onClick={() => { if (!signingOutAll) setConfirmSignOut(false) }} onKeyDown={(e) => { if (e.key === 'Escape' && !signingOutAll) setConfirmSignOut(false) }}>
+          <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-base font-semibold text-white">Sign out everywhere?</h2>
+            <p className="mt-2 text-sm text-zinc-400">All your devices will be disconnected and you’ll need to sign in again.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmSignOut(false)} disabled={signingOutAll}>Cancel</Button>
+              <Button variant="danger" disabled={signingOutAll} onClick={async () => {
+                setSigningOutAll(true)
+                try {
+                  await apiClient.post('/api/auth/invalidate-tokens')
+                  await logout()
+                  navigate('/login')
+                } catch {
+                  toast.error('Could not sign out everywhere')
+                  setSigningOutAll(false)
+                }
+              }}>{signingOutAll ? 'Signing out...' : 'Sign out everywhere'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

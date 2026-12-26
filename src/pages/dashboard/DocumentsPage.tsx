@@ -60,6 +60,7 @@ function prefetchDocumentDetail(
 export function DocumentsPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; fileName: string } | null>(null)
   const { user } = useAuth()
   const token = useAccessToken()
   const queryClient = useQueryClient()
@@ -212,13 +213,7 @@ export function DocumentsPage() {
                                 size="icon"
                                 aria-label="Delete document"
                                 title="Delete document"
-                                onClick={() => {
-                                  if (!window.confirm(`Delete ${document.fileName}?`)) return
-                                  deleteDocument.mutate(document.id, {
-                                    onSuccess: () => toast.success('Document deleted'),
-                                    onError: () => toast.error('Could not delete this document'),
-                                  })
-                                }}
+                                onClick={() => setPendingDelete({ id: document.id, fileName: document.fileName })}
                               >
                                 <Trash2 className="h-4 w-4 text-red-400" />
                               </Button>
@@ -250,6 +245,45 @@ export function DocumentsPage() {
           <UploadCard />
         </div>
       </div>
+
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete document"
+          onClick={() => { if (!deleteDocument.isPending) setPendingDelete(null) }}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !deleteDocument.isPending) setPendingDelete(null) }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-base font-semibold text-white">Delete document?</h2>
+            <p className="mt-2 text-sm text-zinc-400">
+              <span className="font-medium text-zinc-200">{pendingDelete.fileName}</span> will be permanently deleted. This can’t be undone.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setPendingDelete(null)} disabled={deleteDocument.isPending}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const target = pendingDelete
+                  deleteDocument.mutate(target.id, {
+                    onSuccess: () => {
+                      toast.success('Document deleted')
+                      setPendingDelete(null)
+                    },
+                    onError: () => toast.error('Could not delete this document'),
+                  })
+                }}
+                disabled={deleteDocument.isPending}
+              >
+                {deleteDocument.isPending ? 'Deleting...' : 'Delete document'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
